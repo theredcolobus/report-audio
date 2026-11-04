@@ -442,3 +442,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    sys.exit(1 if json.loads(STATUS.read_text())["errors"] else 0)
