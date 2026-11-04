@@ -1,0 +1,10 @@
+.env
+public/
+tmp/
+preview/
+logs/
+episodes.json
+status.json
+*.bak*
+*.new
+__pycache__/
