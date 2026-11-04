@@ -44,6 +44,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             dst.write(b)
             n -= len(b)
 
+H.list_directory = lambda self, path: self.send_error(404, "Not found")
 H.extensions_map.update({".m4a": "audio/x-m4a", ".xml": "application/rss+xml"})
 port, root = int(sys.argv[1]), sys.argv[2]
 http.server.ThreadingHTTPServer(("127.0.0.1", port),
