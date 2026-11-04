@@ -123,20 +123,23 @@ def walk(blocks, segs, skipped):
 
 
 def say_it_as():
-    pairs = []
+    pairs, voices = [], {}
     for b in children(SAYITAS):
         if b["type"] != "table":
             continue
-        hdr = b["table"].get("has_column_header")
-        for i, row in enumerate(children(b["id"])):
-            if hdr and i == 0:
+        rows = [[rt(c).strip() for c in row["table_row"]["cells"]] for row in children(b["id"])]
+        if not rows or len(rows[0]) < 2:
+            continue
+        head = rows[0][0].lower()
+        for cells in rows[1:]:
+            a, v = cells[0], cells[1]
+            if not (a and v):
                 continue
-            cells = row["table_row"]["cells"]
-            if len(cells) >= 2:
-                w, s = rt(cells[0]).strip(), rt(cells[1]).strip()
-                if w and s:
-                    pairs.append((w, s))
-    return pairs
+            if head == "written":
+                pairs.append((a, v))
+            elif head == "report":
+                voices[a.lower()] = v
+    return pairs, voices
 
 
 def subber(pairs):
@@ -239,10 +242,10 @@ def make_chime():
 CHIME = make_chime()
 
 
-def speak(text, n):
+def speak(text, n, voice="reader"):
     raw, wav = TMP / f"{n:04d}.raw.wav", TMP / f"{n:04d}.wav"
     req = urllib.request.Request(VOICE_URL, method="POST", headers={"Content-Type": "application/json"},
-                                 data=json.dumps({"text": text, "voice": "reader", "format": "wav"}).encode())
+                                 data=json.dumps({"text": text, "voice": voice, "format": "wav"}).encode())
     try:
         with urllib.request.urlopen(req, timeout=180) as r:
             raw.write_bytes(r.read())
@@ -271,7 +274,7 @@ def render(r, spoken):
             marks.append((r["title"] if i == 0 else display, len(pcm) // 2))
         for c in chunks(said):
             n += 1
-            pcm.extend(speak(c, n) + silence(0.12))
+            pcm.extend(speak(c, n, r.get("voice", "reader")) + silence(0.12))
         pcm.extend(silence(0.7 if kind == "chapter" else 0.35))
     full, meta = TMP / "full.wav", TMP / "meta.txt"
     with wave.open(str(full), "wb") as w:
@@ -351,7 +354,8 @@ def main():
     for d in (PUBLIC, EPS, TMP, PREVIEW):
         d.mkdir(parents=True, exist_ok=True)
     started = now_iso()
-    pairs = say_it_as()
+    pairs, voice_map = say_it_as()
+    known = set(json.load(urllib.request.urlopen("http://127.0.0.1:8790/health", timeout=10))["voices"])
     sub = subber(pairs)
     rows = [parse(x) for x in waiting(since)]
     redo_ids = set()
@@ -369,6 +373,11 @@ def main():
     for r in rows:
         print(f"\n== {r['title']}  [{r['kind']}, {r['date']}]")
         try:
+            head = re.sub(r"\s+report$", "", r["title"].split(" \u2014 ")[0].strip(), flags=re.I).lower()
+            r["voice"] = voice_map.get(head, "reader")
+            if r["voice"] not in known:
+                raise RuntimeError(f"voice {r['voice']!r} for {head!r} is not in veraVOICE's registry")
+            print("   voice:", r["voice"])
             hits = {}
             segs, skipped, zone = heard(r)
             print("   heard zone:", zone)
