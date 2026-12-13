@@ -8,3 +8,6 @@ status.json
 *.bak*
 *.new
 __pycache__/
+library.json
+library_status.json
+tmp-library/
