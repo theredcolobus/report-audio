@@ -252,6 +252,8 @@ def speak(text, n, voice="reader"):
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"veraVOICE -> {e.code}: {e.read()[:200].decode(errors='replace')} "
                            f"(chunk {n}, {len(text)} chars)")
+    except (TimeoutError, urllib.error.URLError) as e:
+        raise RuntimeError(f"veraVOICE gave no answer: {e} (chunk {n}, {len(text)} chars, starts {text[:60]!r})")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-ar", str(RATE), "-ac", "1",
                     "-c:a", "pcm_s16le", str(wav)], check=True)
     raw.unlink()
