@@ -261,6 +261,25 @@ def speak(text, n, voice="reader"):
         return w.readframes(w.getnframes())
 
 
+def say(text, n, voice, depth=0):
+    try:
+        pcm = speak(text, n, voice)
+    except RuntimeError as e:
+        pcm, why = None, str(e)
+    else:
+        secs = len(pcm) / 2 / RATE
+        why = None if secs <= max(10.0, len(text) * 0.25) else f"ran away: {secs:.0f}s of audio for {len(text)} chars"
+    if why is None:
+        return pcm
+    parts = [s for s in re.split(r'(?<=[.!?\u2026])\s+|(?<=[.!?\u2026]["\u201d\u2019])\s+', text) if s.strip()]
+    if depth >= 2 or len(parts) < 2:
+        raise RuntimeError(f"{why} (chunk {n}, no smaller split; starts {text[:60]!r})")
+    mid = len(parts) // 2
+    halves = [" ".join(parts[:mid]), " ".join(parts[mid:])]
+    print(f"chunk {n}: {why}; retrying in {len(halves)} parts", flush=True)
+    return b"".join(say(h, n * 100 + depth * 10 + i + 1, voice, depth + 1) for i, h in enumerate(halves))
+
+
 def ffesc(s):
     return re.sub(r"([=;#\\\n])", r"\\\1", s)
 
@@ -276,7 +295,7 @@ def render(r, spoken):
             marks.append((r["title"] if i == 0 else display, len(pcm) // 2))
         for c in chunks(said):
             n += 1
-            pcm.extend(speak(c, n, r.get("voice", "reader")) + silence(0.12))
+            pcm.extend(say(c, n, r.get("voice", "reader")) + silence(0.12))
         pcm.extend(silence(0.7 if kind == "chapter" else 0.35))
     full, meta = TMP / "full.wav", TMP / "meta.txt"
     with wave.open(str(full), "wb") as w:
